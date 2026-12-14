@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#071a2b">
-<title>Balicopter Weather Intelligence</title>
+<title>Balicopter Weather Intelligence · Briefing Edition</title>
 <style>
 :root{--bg:#071a2b;--panel:#10283d;--panel2:#15334b;--line:#28465d;--txt:#edf5fb;--muted:#a9bdcc;--cyan:#62d5df;--amber:#ffc66d;--red:#ff7777;--green:#80d6a2}
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#071a2b,#0c2438 55%,#071a2b);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
@@ -46,9 +46,15 @@ label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}select,b
  <div id="alertList" class="muted small" style="margin-top:12px">Weather alerts will appear after data loads and thresholds are configured.</div>
 </section>
 <h2 class="section">Model comparison · selected heliport</h2>
-<section class="card"><div class="muted small">Forecast models are compared at the first available forecast hour at or after current WITA. Missing values are shown as — and are not estimated.</div><div class="scroll"><table><thead><tr><th>Model</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Precip.</th><th>Cloud</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="modelRows"><tr><td colspan="8">Waiting for data…</td></tr></tbody></table></div></section>
+<section class="card"><div class="muted small">Forecast models are compared at the first available forecast hour at or after the current WITA time. Missing values are shown as — and are not estimated.</div><div class="scroll"><table><thead><tr><th>Model</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Precip.</th><th>Cloud</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="modelRows"><tr><td colspan="8">Waiting for data…</td></tr></tbody></table></div></section>
 <h2 class="section">Route weather points · next forecast hours</h2>
 <section class="card"><div class="scroll"><table><thead><tr><th>Point</th><th>Local time</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Rain</th><th>Cloud</th><th>Convective cloud base</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="routeRows"><tr><td colspan="10">Waiting for data…</td></tr></tbody></table></div></section>
+<h2 class="section">Ready-to-copy operational weather briefing</h2>
+<section class="card">
+ <div class="muted small">Automatically prepared after each successful data update. Written in simple operational English for the Operations and Sales groups. Covers catalog destinations from both JAG/Nusa Dua and Nuanu/Canggu catalogs. Forecast guidance only; not a flight route or GO / NO-GO assessment.</div>
+ <div style="display:flex;gap:9px;flex-wrap:wrap;margin:12px 0"><button id="copyBrief" type="button">Copy briefing</button><span id="copyStatus" class="muted small" aria-live="polite">Briefing will be generated after forecast loads.</span></div>
+ <textarea id="briefText" readonly rows="18" style="width:100%;resize:vertical;background:#081e30;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.5 ui-monospace,SFMono-Regular,monospace"></textarea>
+</section>
 <h2 class="section">Operational notes</h2>
 <section class="card">
  <ul class="muted small">
@@ -76,7 +82,9 @@ const pts={
  batur:{name:"Mount Batur",lat:-8.2420,lon:115.3750},jatiluwih:{name:"Jatiluwih",lat:-8.3650,lon:115.1320},
  agung:{name:"Mount Agung",lat:-8.3430,lon:115.5080},ubud:{name:"Ubud",lat:-8.5069,lon:115.2625},
  manggis:{name:"Manggis",lat:-8.5000,lon:115.5500},menjangan:{name:"Menjangan Island",lat:-8.0950,lon:114.5200},
- ijen:{name:"Ijen Crater",lat:-8.0580,lon:114.2420},pasut:{name:"Pasut Beach",lat:-8.5000,lon:115.0000}
+ ijen:{name:"Ijen Crater",lat:-8.0580,lon:114.2420},pasut:{name:"Pasut Beach",lat:-8.5000,lon:115.0000},
+ airport:{name:"Bali Airport",lat:-8.7482,lon:115.1672},devils:{name:"Devil’s Tears",lat:-8.6780,lon:115.4330},
+ turtle:{name:"Turtle Island",lat:-8.7650,lon:115.2260},teletubbies:{name:"Teletubbies Hills",lat:-8.7350,lon:115.5350}
 };
 // Fix landmark typo guard
 pts.dreamland.lat=-8.8030;
@@ -87,14 +95,17 @@ const routes=[
 {id:"two_coast",title:"A Tale of Two Coastlines · Nusa Dua",base:"jag",mins:35,points:["jag","gwk","kuta","seminyak","pererenan","tanahlot"]},
 {id:"penida_jag",title:"Nusa Penida Sky Escape · Nusa Dua",base:"jag",mins:45,points:["jag","pandawa","manta","broken","kelingking"]},
 {id:"four_jag",title:"Four Islands Perfect Tour · Nusa Dua",base:"jag",mins:55,points:["jag","gwk","manta","kelingking","melasti"]},
+{id:"four_east_jag",title:"Four Islands East to West · Nusa Dua",base:"jag",mins:65,points:["jag","uluwatu","kelingking","diamond","devils","turtle"]},
 {id:"volcano_jag",title:"Volcanoes and Temples · Nusa Dua",base:"jag",mins:75,points:["jag","tanahlot","jatiluwih","batur"]},
 {id:"islands_jag",title:"Volcanoes and Islands · Nusa Dua",base:"jag",mins:85,points:["jag","manta","batur","agung"]},
 {id:"all_jag",title:"All Bali Tour · Nusa Dua",base:"jag",mins:100,points:["jag","kuta","tanahlot","batur","agung","manta"]},
 {id:"thrill_nuanu",title:"Helicopter Thrill Ride · Canggu",base:"nuanu",mins:10,points:["nuanu","tanahlot","pererenan"]},
 {id:"canggu_sky",title:"Canggu Skyline · Canggu",base:"nuanu",mins:15,points:["nuanu","pererenan","seminyak"]},
-{id:"above_nuanu",title:"Above the Island of Gods · Canggu",base:"nuanu",mins:20,points:["nuanu","pererenan","kuta","gwk"]},
+{id:"above_nuanu",title:"Above the Island of Gods · Canggu",base:"nuanu",mins:20,points:["nuanu","pererenan","kuta","airport"]},
 {id:"two_nuanu",title:"A Tale of Two Coastlines · Canggu",base:"nuanu",mins:35,points:["nuanu","tanahlot","pererenan","kuta","gwk","melasti"]},
 {id:"penida_nuanu",title:"Nusa Penida Sky Escape · Canggu",base:"nuanu",mins:55,points:["nuanu","kuta","broken","kelingking","manta"]},
+{id:"four_nuanu",title:"Four Islands Perfect Tour · Canggu",base:"nuanu",mins:65,points:["nuanu","gwk","melasti","kelingking","manta"]},
+{id:"four_east_nuanu",title:"Four Islands East to West · Canggu",base:"nuanu",mins:75,points:["nuanu","uluwatu","diamond","devils","turtle"]},
 {id:"volcano_nuanu",title:"Volcanoes and Temples · Canggu",base:"nuanu",mins:50,points:["nuanu","tanahlot","jatiluwih","batur"]},
 {id:"islands_nuanu",title:"Volcanoes and Islands · Canggu",base:"nuanu",mins:85,points:["nuanu","manta","batur","agung"]},
 {id:"all_nuanu",title:"All Bali Tour · Canggu",base:"nuanu",mins:100,points:["nuanu","tanahlot","batur","agung","manta"]},
@@ -124,14 +135,25 @@ function direction(deg){if(deg==null)return "—";return ["N","NE","E","SE","S",
 function val(obj,key,i=0){return obj?.hourly?.[key]?.[i]??null}
 // Open-Meteo timestamps are local wall-clock times for Asia/Makassar. Parse
 // explicitly as UTC+8 so device timezone settings cannot shift the forecast hour.
-function forecastEpoch(s){return s?new Date(s+"+08:00").getTime():NaN}
+function forecastEpoch(s){
+ if(!s)return NaN;
+ // Open-Meteo may return local wall-clock timestamps without an offset.
+ // Interpret those explicitly as Asia/Makassar (UTC+8).
+ const hasZone=/([zZ]|[+-]\\d{2}:?\\d{2})$/.test(s);
+ return Date.parse(hasZone?s:s+"+08:00");
+}
 function forecastIndex(data){
  const times=data?.hourly?.time||[]; if(!times.length)return 0;
+ // Select the first hourly forecast at or after the current instant.
  const now=Date.now();
  const found=times.findIndex(t=>forecastEpoch(t)>=now);
  return found>=0?found:Math.max(0,times.length-1);
 }
-function localTime(s){return s?new Date(s).toLocaleString("en-GB",{timeZone:"Asia/Makassar",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"short"}):"—"}
+function localTime(s){
+ if(!s)return "—";
+ const d=new Date(forecastEpoch(s));
+ return Number.isNaN(d.getTime())?"—":d.toLocaleString("en-GB",{timeZone:"Asia/Makassar",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"short"});
+}
 function cardHtml(p,data,modelName){
  const h=data?.hourly, i=forecastIndex(data), wind=val(data,"wind_speed_10m",i),dir=val(data,"wind_direction_10m",i),gust=val(data,"wind_gusts_10m",i),rain=val(data,"precipitation_probability",i),cloud=val(data,"cloud_cover",i);
  return `<h2>${p.name}</h2><div class="muted small">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${modelName||"Forecast"}</div><div class="metricrow">
@@ -145,6 +167,43 @@ async function fetchPoint(p,model){
  const url=`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&hourly=${vars}&forecast_days=3&timezone=Asia%2FMakassar&wind_speed_unit=kn&models=${model}`;
  const res=await fetch(url);if(!res.ok)throw Error(`${model} HTTP ${res.status}`);const data=await res.json();cache[key]={ts:Date.now(),data};return data;
 }
+const catalogGroups=[
+ {title:"South Bali & Bukit Peninsula",keys:["jag","gwk","waterblow","pandawa","melasti","nyang","dreamland","uluwatu","kuta","airport"]},
+ {title:"West Coast · Canggu to Tanah Lot",keys:["nuanu","berawa","seminyak","pererenan","tanahlot"]},
+ {title:"Nusa Penida & nearby islands",keys:["broken","kelingking","manta","diamond","teletubbies","devils","turtle"]},
+ {title:"Central & East Bali · Ubud / Manggis / volcano area",keys:["ubud","manggis","jatiluwih","batur","agung"]},
+ {title:"West Bali & Ijen extension",keys:["pasut","menjangan","ijen"]}
+];
+let latestBrief="";
+function weatherCodeLabel(code){if(code==null)return "weather condition unavailable";if(code===0)return "clear";if([1,2,3].includes(code))return "partly cloudy to overcast";if([45,48].includes(code))return "fog";if([51,53,55,56,57].includes(code))return "drizzle";if([61,63,65,66,67,80,81,82].includes(code))return "rain/showers";if([71,73,75,77,85,86].includes(code))return "snow";if([95,96,99].includes(code))return "thunderstorm indicated by model";return "variable conditions"}
+function pointLine(key,data){
+ const h=data?.hourly,i=forecastIndex(data);if(!h||!h.time?.[i])return `${pts[key].name}: forecast unavailable.`;
+ const w=h.wind_speed_10m?.[i],d=h.wind_direction_10m?.[i],g=h.wind_gusts_10m?.[i],r=h.precipitation_probability?.[i],c=h.cloud_cover?.[i],v=h.visibility?.[i],cb=h.convective_cloud_base?.[i],cape=h.cape?.[i],wc=h.weather_code?.[i];
+ return `${pts[key].name}: wind ${fmt(w,1)} kt ${d==null?"":"from "+Math.round(d)+"°"}; gust ${fmt(g,1)} kt; rain probability ${fmt(r)}%; cloud ${fmt(c)}%; visibility ${v==null?"—":(v/1000).toFixed(1)+" km"}; convective cloud base ${cb==null?"—":fmt(cb)+" m"}; CAPE ${fmt(cape)} J/kg; ${weatherCodeLabel(wc)}; valid ${localTime(h.time[i])} WITA.`;
+}
+async function buildBriefing(){
+ const keys=[...new Set(catalogGroups.flatMap(g=>g.keys))];
+ const samples=await Promise.all(keys.map(async k=>{try{return [k,await fetchPoint(pts[k],"ecmwf_ifs025")]}catch(e){return [k,null]}}));
+ const data=Object.fromEntries(samples),nowText=new Date().toLocaleString("en-GB",{timeZone:"Asia/Makassar",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+ const routeList=[
+ "JAG / Nusa Dua catalog: Helicopter Thrill Ride; Uluwatu Skyline; Above the Island of Gods; A Tale of Two Coastlines; Nusa Penida Sky Escape; Four Islands Perfect Tour; Four Islands East to West; Volcanoes and Temples; Volcanoes and Islands; All Bali Tour.",
+ "Nuanu / Canggu catalog: Helicopter Thrill Ride; Canggu Skyline; Above the Island of Gods; A Tale of Two Coastlines; Nusa Penida Sky Escape; Four Islands Perfect Tour; Four Islands East to West; Volcanoes and Temples; Volcanoes and Islands; All Bali Tour; Ijen Tour."
+ ];
+ const sections=catalogGroups.map(g=>`\n${g.title.toUpperCase()}\n`+g.keys.map(k=>pointLine(k,data[k])).join("\n")).join("\n");
+ const jag=data.jag,nuanu=data.nuanu;
+ const baseLine=k=>{const d=data[k],h=d?.hourly,i=forecastIndex(d||{});if(!h)return `${pts[k].name}: forecast unavailable.`;return `${pts[k].name}: wind ${fmt(h.wind_speed_10m?.[i],1)} kt, gust ${fmt(h.wind_gusts_10m?.[i],1)} kt, rain probability ${fmt(h.precipitation_probability?.[i])}%, cloud ${fmt(h.cloud_cover?.[i])}%, visibility ${h.visibility?.[i]==null?"—":(h.visibility[i]/1000).toFixed(1)+" km"}, CAPE ${fmt(h.cape?.[i])} J/kg; valid ${localTime(h.time[i])} WITA.`};
+ const alertCount=(latestAlertSamples||[]).length;
+ latestBrief=`BALICOPTER | WEATHER BRIEFING\nIssued: ${nowText} WITA\nSource: Open-Meteo Forecast API · ECMWF IFS hourly model guidance\n\nHELIport OVERVIEW (nearest forecast hour)\n${baseLine("jag")}\n${baseLine("nuanu")}\n\nCATALOG ROUTE COVERAGE\n${routeList.join("\n")}\n\nDESTINATION WEATHER SNAPSHOT (representative forecast grid points)\n${sections}\n\nIMPORTANT NOTES\n• This is forecast guidance, not a live observation at the heliports or along an approved flight track. Point locations are representative samples of catalog destinations only; they are not navigation waypoints or exact route corridors.\n• Modelled 10 m wind is not helicopter-level wind. Visibility/cloud-base may be unavailable; “—” means no value was returned. CAPE indicates atmospheric instability and does not confirm a thunderstorm.\n• Check current BMKG/METAR/TAF/SIGMET, radar/satellite, local heliport observations and pilot reports before operational use.\n• Sales/Operations: use this summary to understand destination-area weather trends and communicate possible weather variability to guests. Do not promise route conditions or infer flight status from this briefing.\n• No GO / NO-GO recommendation is issued. PIC retains all operational decision authority.`;
+ $("briefText").value=latestBrief;
+ $("copyStatus").textContent=`Updated ${nowText} WITA · ${keys.length} catalog-area samples attempted · ECMWF IFS.`;
+}
+async function copyBriefing(){
+ const box=$("briefText");if(!box.value){$("copyStatus").textContent="No briefing available yet. Refresh forecast first.";return}
+ try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(box.value)}else{box.focus();box.select();const ok=document.execCommand("copy");if(!ok)throw Error("Copy command unavailable")};$("copyStatus").textContent="Briefing copied. Ready to paste into the Operations group."}
+ catch(e){box.focus();box.select();$("copyStatus").textContent="Text selected. Use Copy from your device menu."}
+}
+$("copyBrief").addEventListener("click",copyBriefing);
+
 async function load(){
  $("refresh").disabled=true;$("liveState").textContent="Loading forecast…";$("liveState").className="pill warn";
  const r=routes.find(x=>x.id===routeSel.value),base=$("base").value,horizon=Number($("horizon").value);
@@ -167,8 +226,11 @@ async function load(){
    for(let n=0;n<Math.min(horizon,48);n++){let i=idx+n;if(!h.time[i])continue;routeRows.push(`<tr><td>${pts[item.k].name}</td><td>${localTime(h.time[i])}</td><td>${fmt(h.wind_speed_10m?.[i],1)} kt</td><td>${direction(h.wind_direction_10m?.[i])} ${fmt(h.wind_direction_10m?.[i])}°</td><td>${fmt(h.wind_gusts_10m?.[i],1)} kt</td><td>${fmt(h.precipitation_probability?.[i])}%</td><td>${fmt(h.cloud_cover?.[i])}%</td><td>${h.convective_cloud_base?.[i]==null?"—":fmt(h.convective_cloud_base[i])+" m"}</td><td>${h.visibility?.[i]==null?"—":(h.visibility[i]/1000).toFixed(1)+" km"}</td><td>${fmt(h.cape?.[i])}</td></tr>`)}
   }
   $("routeRows").innerHTML=routeRows.join(""); renderAlerts();
+  $("copyStatus").textContent="Updating catalog-wide destination weather briefing…";
+  await buildBriefing();
   $("routeSummary").textContent=`ECMWF sample: ${r.points.length} route locations queried. Table shows the selected forecast window from the next available forecast hour for each location. Selected heliport model comparison is shown above.`;
-  $("updatedAt").textContent="Retrieved "+new Date().toLocaleString("en-GB",{timeZone:"Asia/Makassar"})+" WITA";
+  const selectedIdx=forecastIndex(primary);
+  $("updatedAt").textContent="Retrieved "+new Date().toLocaleString("en-GB",{timeZone:"Asia/Makassar"})+" WITA · Selected forecast valid "+localTime(primary.hourly?.time?.[selectedIdx])+" WITA";
   $("liveState").textContent="Forecast loaded";$("liveState").className="pill good";
  }catch(e){$("liveState").textContent="Data unavailable";$("liveState").className="pill bad";$("routeSummary").innerHTML=`<span class="error">${e.message}. Check internet connection or API availability, then refresh.</span>`;$("updatedAt").textContent="Last attempt "+new Date().toLocaleString("en-GB",{timeZone:"Asia/Makassar"})}
  finally{$("refresh").disabled=false}
