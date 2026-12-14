@@ -51,7 +51,7 @@ label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}select,b
 <section class="card"><div class="scroll"><table><thead><tr><th>Point</th><th>Local time</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Rain</th><th>Cloud amount</th><th>Convective cloud base</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="routeRows"><tr><td colspan="10">Waiting for data…</td></tr></tbody></table></div></section>
 <h2 class="section">Weather briefing · ready to copy</h2>
 <section class="card" id="briefingCard">
- <div class="muted small">Operational weather briefing. Latest conditions and hourly forecast are retrieved automatically from the forecast model. Official METAR, TAFOR and QNH can be entered when available.</div>
+ <div class="muted small">Sales-friendly operational weather briefing in plain English. The report explains current forecast conditions and expected weather changes in simple terms. Official METAR, TAFOR and QNH can be entered when available.</div>
  <div class="card" style="margin:10px 0;background:#0a2032">
   <b>Automatic source priority & fallback</b><p class="muted small">METAR/TAF: BMKG Aviation → BMKG WADD station page for cross-check → NOAA AWC reference link (manual check only; browser API CORS is blocked). QNH: METAR Qxxxx first → BMKG WADD observation pressure cross-check → if both unavailable, show Open-Meteo pressure_msl as MSL pressure estimate only, never relabelled QNH. Wind/gust/rain/cloud/CAPE: ECMWF → GFS/ICON where returned. Visibility/cloud base: model field if available; otherwise N/A. No source value is silently fabricated or treated as a direct JAG/Nuanu observation.</p><b>Official aviation weather sources</b>
   <p class="muted small">Prioritas: BMKG Aviation untuk WADD. Buka sumber, cari ICAO WADD, lalu salin laporan mentah ke kolom di bawah. NOAA Aviation Weather Center disediakan sebagai cross-check jika portal BMKG tidak menampilkan data. Dashboard tidak menganggap data WADD sebagai observasi langsung JAG/Nuanu.</p>
@@ -190,15 +190,41 @@ function forecastIndices(data,count=3){
  if(start<0) return [];
  return Array.from({length:count},(_,n)=>start+n).filter(i=>i<times.length);
 }
+function simpleCondition(code,cloud){
+ const c=Number(code);
+ if([95,96,99].includes(c)) return "thunderstorms";
+ if([80,81,82].includes(c)) return "rain showers";
+ if([61,63,65,66,67].includes(c)) return "rain";
+ if([51,53,55,56,57].includes(c)) return "drizzle";
+ if([45,48].includes(c)) return "foggy conditions";
+ if(c===0) return "clear conditions";
+ if(c===1) return "mainly clear conditions";
+ if(c===2) return "partly cloudy conditions";
+ if(c===3) return "cloudy conditions";
+ if(cloud==null) return "changing weather conditions";
+ return cloud>=88?"overcast conditions":cloud>=51?"cloudy conditions":cloud>=26?"partly cloudy conditions":"mostly clear conditions";
+}
+function rainWindow(h,indices){
+ const wet=indices.filter(i=>{const c=Number(h.weather_code?.[i]);const p=h.precipitation_probability?.[i];return [51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(c)||(p!=null&&p>=40)});
+ if(!wet.length) return "No significant rain is indicated during the next 3 hours.";
+ const start=localTime(h.time[wet[0]]), endDate=new Date(forecastEpoch(h.time[wet[wet.length-1]])+3600000);
+ const end=endDate.toLocaleTimeString("en-GB",{timeZone:"Asia/Makassar",hour:"2-digit",minute:"2-digit"});
+ const codes=wet.map(i=>Number(h.weather_code?.[i]));
+ const kind=codes.some(c=>[95,96,99].includes(c))?"thunderstorms":codes.some(c=>[80,81,82].includes(c))?"rain showers":"light rain";
+ return `${kind[0].toUpperCase()+kind.slice(1)} ${wet.length===1?"is possible around":"is expected from"} ${start}${wet.length===1?"":" until "+end} WITA.`;
+}
+function plainWeatherLine(key,data,indices){
+ const h=data?.hourly;if(!h||!indices.length)return `${pts[key].name}: Forecast data unavailable.`;
+ const i=indices[0],cloud=h.cloud_cover?.[i],condition=simpleCondition(h.weather_code?.[i],cloud);
+ const dir=h.wind_direction_10m?.[i],wind=h.wind_speed_10m?.[i],gust=h.wind_gusts_10m?.[i],vis=h.visibility?.[i];
+ const windText=wind==null?"Wind data is unavailable.":`Winds are expected from ${compass16(dir)} at ${fmt(wind,1)} knots${gust==null?"":`, with gusts up to ${fmt(gust,1)} knots`}.`;
+ const visText=vis==null?"Visibility data is unavailable.":`Model visibility is around ${(vis/1000).toFixed(1)} km.`;
+ return `Present weather is forecast to be ${condition}. ${rainWindow(h,indices)} ${windText} ${visText}`;
+}
 function forecastBlock(key,data){
  const indices=forecastIndices(data,3);
  if(!indices.length) return `${pts[key].name}: Forecast unavailable`;
- return `${pts[key].name} Forecast:\n`+indices.map(i=>{
-  const h=data.hourly,valid=localTime(h.time[i]);
-  const line=weatherDetailLine(key,data,i).split("\n");
-  const rainProb=h.precipitation_probability?.[i],rain=h.precipitation?.[i],base=h.convective_cloud_base?.[i];
-  return `${valid} WITA\n${line.join("\n")}\nRain probability ${rainProb==null?"N/A":Math.round(rainProb)+"%"} | Precipitation ${rain==null?"N/A":fmt(rain,1)+" mm"}${base==null?"":"\nConvective cloud base "+Math.round(base)+" m"}`;
- }).join("\n\n");
+ return `${pts[key].name} Forecast (next 3 hours):\n${plainWeatherLine(key,data,indices)}`;
 }
 
 function qnhFromMetar(raw){
@@ -232,8 +258,8 @@ function buildBriefing(){
  const around=routeKeys.length?routeKeys.map(k=>{
   const d=getData(k),i=forecastIndex(d);
   if(!d)return `* ${pts[k].name}: Forecast data unavailable.`;
-  const h=d.hourly,wind=h.wind_speed_10m?.[i],dir=h.wind_direction_10m?.[i],gust=h.wind_gusts_10m?.[i],rain=h.precipitation_probability?.[i],wx=h.weather_code?.[i],cloud=h.cloud_cover?.[i];
-  return `* ${pts[k].name}: ${wxText(wx)}; wind ${compass16(dir)} ${dir==null?"":Math.round(dir)+"° "}${fmt(wind,1)} kt${gust==null?"":`, gusts ${fmt(gust,1)} kt`}; cloud ${cloudAmount(cloud)}; rain probability ${rain==null?"N/A":Math.round(rain)+"%"}.`;
+  const h=d.hourly,indices=forecastIndices(d,3);
+  return `* ${pts[k].name}: ${plainWeatherLine(k,d,indices)}`;
  }).join("\n"):"* No route-area locations selected.";
  const out=[
   `${greeting} ⛅`,
@@ -264,7 +290,7 @@ function buildBriefing(){
   decodeOfficial(taf,"TAF WADD"),
   "",
   "NOTE",
-  "* Forecast values are model guidance and may differ from actual conditions. Visibility and cloud amount are model-derived where available; N/A means the parameter was not returned.",
+  "* Forecast wording is simplified for Sales and Operations. Rain timing and conditions are model guidance and may change; N/A means the data was not available.",
   "* WADD METAR/TAF represent Ngurah Rai Airport and are not direct observations at JAG, Nuanu, or route areas.",
   "* This report supports operational awareness only. The PIC retains operational decision authority.",
   "",
