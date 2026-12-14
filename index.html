@@ -46,7 +46,7 @@ label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}select,b
  <div id="alertList" class="muted small" style="margin-top:12px">Weather alerts will appear after data loads and thresholds are configured.</div>
 </section>
 <h2 class="section">Model comparison · selected heliport</h2>
-<section class="card"><div class="muted small">Forecast models are compared where returned by the API. Missing values are shown as — and are not estimated.</div><div class="scroll"><table><thead><tr><th>Model</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Precip.</th><th>Cloud</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="modelRows"><tr><td colspan="8">Waiting for data…</td></tr></tbody></table></div></section>
+<section class="card"><div class="muted small">Forecast models are compared at the first available forecast hour at or after current WITA. Missing values are shown as — and are not estimated.</div><div class="scroll"><table><thead><tr><th>Model</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Precip.</th><th>Cloud</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="modelRows"><tr><td colspan="8">Waiting for data…</td></tr></tbody></table></div></section>
 <h2 class="section">Route weather points · next forecast hours</h2>
 <section class="card"><div class="scroll"><table><thead><tr><th>Point</th><th>Local time</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Rain</th><th>Cloud</th><th>Convective cloud base</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="routeRows"><tr><td colspan="10">Waiting for data…</td></tr></tbody></table></div></section>
 <h2 class="section">Operational notes</h2>
@@ -112,7 +112,7 @@ function activeThresholds(){const out={};for(const [k,id] of Object.entries(thre
 function renderAlerts(){
  const t=activeThresholds(), out=[];
  if(!Object.keys(t).length){$("alertList").innerHTML='<span class="warn">No thresholds configured.</span> Enter values above to enable weather alerts. No limits are assumed by the dashboard.';return}
- for(const s of latestAlertSamples){const h=s.data?.hourly;if(!h)continue;const start=Math.max(0,h.time.findIndex(x=>new Date(x)>=new Date()));for(let i=start;i<Math.min(h.time.length,start+48);i++){
+ for(const s of latestAlertSamples){const h=s.data?.hourly;if(!h)continue;const found=h.time.findIndex(x=>forecastEpoch(x)>=Date.now());const start=found>=0?found:h.time.length;for(let i=start;i<Math.min(h.time.length,start+48);i++){
   const checks=[['gust',h.wind_gusts_10m?.[i],v=>v>=t.gust,'Gust','kt','high'],['rain',h.precipitation_probability?.[i],v=>v>=t.rain,'Precipitation probability','%','high'],['vis',h.visibility?.[i],v=>v<=t.vis,'Visibility','m','low'],['cloud',h.convective_cloud_base?.[i],v=>v<=t.cloud,'Convective cloud base','m','low'],['cape',h.cape?.[i],v=>v>=t.cape,'CAPE','J/kg','high']];
   for(const [key,v,test,label,unit] of checks){if(t[key]!==undefined&&v!=null&&test(v)){out.push(`<div class="point"><b class="warn">WEATHER ALERT</b> · ${s.name} · ${localTime(h.time[i])} WITA — ${label}: ${fmt(v,1)} ${unit} (configured trigger: ${key==='vis'||key==='cloud'?'≤':'≥'} ${t[key]} ${unit})</div>`);}}
  }}
@@ -122,14 +122,23 @@ function renderAlerts(){
 function fmt(v,d=0){return v==null||!Number.isFinite(Number(v))?"—":Number(v).toFixed(d)}
 function direction(deg){if(deg==null)return "—";return ["N","NE","E","SE","S","SW","W","NW"][Math.round(deg/45)%8]}
 function val(obj,key,i=0){return obj?.hourly?.[key]?.[i]??null}
+// Open-Meteo timestamps are local wall-clock times for Asia/Makassar. Parse
+// explicitly as UTC+8 so device timezone settings cannot shift the forecast hour.
+function forecastEpoch(s){return s?new Date(s+"+08:00").getTime():NaN}
+function forecastIndex(data){
+ const times=data?.hourly?.time||[]; if(!times.length)return 0;
+ const now=Date.now();
+ const found=times.findIndex(t=>forecastEpoch(t)>=now);
+ return found>=0?found:Math.max(0,times.length-1);
+}
 function localTime(s){return s?new Date(s).toLocaleString("en-GB",{timeZone:"Asia/Makassar",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"short"}):"—"}
 function cardHtml(p,data,modelName){
- const h=data?.hourly, i=0, wind=val(data,"wind_speed_10m"),dir=val(data,"wind_direction_10m"),gust=val(data,"wind_gusts_10m"),rain=val(data,"precipitation_probability"),cloud=val(data,"cloud_cover");
+ const h=data?.hourly, i=forecastIndex(data), wind=val(data,"wind_speed_10m",i),dir=val(data,"wind_direction_10m",i),gust=val(data,"wind_gusts_10m",i),rain=val(data,"precipitation_probability",i),cloud=val(data,"cloud_cover",i);
  return `<h2>${p.name}</h2><div class="muted small">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${modelName||"Forecast"}</div><div class="metricrow">
  <div class="metric"><b>${fmt(wind,1)}</b><span>Wind kt</span></div><div class="metric"><b>${direction(dir)} ${dir==null?"":Math.round(dir)+"°"}</b><span>Wind direction</span></div>
  <div class="metric"><b>${fmt(gust,1)}</b><span>Gust kt</span></div><div class="metric"><b>${fmt(rain)}</b><span>Precip. probability %</span></div></div>
- <div class="small muted" style="margin-top:10px">Cloud ${fmt(cloud)}% · Visibility ${val(data,"visibility")==null?"—":(val(data,"visibility")/1000).toFixed(1)+" km"} · CAPE ${fmt(val(data,"cape"))} J/kg</div>
- <div class="small muted">Forecast valid: ${localTime(h?.time?.[0])} WITA</div>`;
+ <div class="small muted" style="margin-top:10px">Cloud ${fmt(cloud)}% · Visibility ${val(data,"visibility",i)==null?"—":(val(data,"visibility",i)/1000).toFixed(1)+" km"} · CAPE ${fmt(val(data,"cape",i))} J/kg</div>
+ <div class="small muted">Forecast valid: ${localTime(h?.time?.[i])} WITA · Hourly forecast</div>`;
 }
 async function fetchPoint(p,model){
  const key=[p.lat,p.lon,model].join("|");if(cache[key]&&Date.now()-cache[key].ts<10*60*1000)return cache[key].data;
@@ -145,20 +154,20 @@ async function load(){
   const [jag,nuanu]=await Promise.all([fetchPoint(pts.jag,"ecmwf_ifs025"),fetchPoint(pts.nuanu,"ecmwf_ifs025")]);
   $("jagCard").innerHTML=cardHtml(pts.jag,jag,"ECMWF IFS");$("nuanuCard").innerHTML=cardHtml(pts.nuanu,nuanu,"ECMWF IFS");
   const selected=pts[base], comp=await Promise.all(models.map(async m=>{try{return {m,data:await fetchPoint(selected,m.id)}}catch(e){return {m,error:e.message}}}));
-  const idx=0; $("modelRows").innerHTML=comp.map(x=>x.error?`<tr><td>${x.m.name}</td><td colspan="7" class="error">Unavailable: ${x.error}</td></tr>`:
-   `<tr><td>${x.m.name}</td><td>${fmt(val(x.data,"wind_speed_10m"),1)} kt</td><td>${direction(val(x.data,"wind_direction_10m"))} ${fmt(val(x.data,"wind_direction_10m"))}°</td><td>${fmt(val(x.data,"wind_gusts_10m"),1)} kt</td><td>${fmt(val(x.data,"precipitation_probability"))}%</td><td>${fmt(val(x.data,"cloud_cover"))}%</td><td>${val(x.data,"visibility")==null?"—":(val(x.data,"visibility")/1000).toFixed(1)+" km"}</td><td>${fmt(val(x.data,"cape"))}</td></tr>`).join("");
+  $("modelRows").innerHTML=comp.map(x=>x.error?`<tr><td>${x.m.name}</td><td colspan="7" class="error">Unavailable: ${x.error}</td></tr>`:
+   `<tr><td>${x.m.name}</td><td>${fmt(val(x.data,"wind_speed_10m",forecastIndex(x.data)),1)} kt</td><td>${direction(val(x.data,"wind_direction_10m",forecastIndex(x.data)))} ${fmt(val(x.data,"wind_direction_10m",forecastIndex(x.data)))}°</td><td>${fmt(val(x.data,"wind_gusts_10m",forecastIndex(x.data)),1)} kt</td><td>${fmt(val(x.data,"precipitation_probability",forecastIndex(x.data)))}%</td><td>${fmt(val(x.data,"cloud_cover",forecastIndex(x.data)))}%</td><td>${val(x.data,"visibility",forecastIndex(x.data))==null?"—":(val(x.data,"visibility",forecastIndex(x.data))/1000).toFixed(1)+" km"}</td><td>${fmt(val(x.data,"cape",forecastIndex(x.data)))}</td></tr>`).join("");
   const primary=comp.find(x=>x.m.id==="ecmwf_ifs025"&&!x.error)?.data || comp.find(x=>!x.error)?.data;
   if(!primary)throw Error("No forecast model returned data for selected heliport.");
   const routeData=await Promise.all(r.points.map(async k=>{try{return {k,data:k===base?primary:await fetchPoint(pts[k],"ecmwf_ifs025")}}catch(e){return {k,error:e.message}}}));
-  const now=new Date(),startIndex=Math.max(0,primary.hourly.time.findIndex(t=>new Date(t)>=now));
+  const now=new Date();
   const routeRows=[]; latestAlertSamples=routeData.filter(x=>x.data).map(x=>({name:pts[x.k].name,data:x.data}));
   for(const item of routeData){
    if(item.error){routeRows.push(`<tr><td>${pts[item.k].name}</td><td colspan="8" class="error">${item.error}</td></tr>`);continue}
-   const h=item.data.hourly, idx=Math.max(0,h.time.findIndex(t=>new Date(t)>=now));
+   const h=item.data.hourly, found=h.time.findIndex(t=>forecastEpoch(t)>=Date.now()), idx=found>=0?found:h.time.length;
    for(let n=0;n<Math.min(horizon,48);n++){let i=idx+n;if(!h.time[i])continue;routeRows.push(`<tr><td>${pts[item.k].name}</td><td>${localTime(h.time[i])}</td><td>${fmt(h.wind_speed_10m?.[i],1)} kt</td><td>${direction(h.wind_direction_10m?.[i])} ${fmt(h.wind_direction_10m?.[i])}°</td><td>${fmt(h.wind_gusts_10m?.[i],1)} kt</td><td>${fmt(h.precipitation_probability?.[i])}%</td><td>${fmt(h.cloud_cover?.[i])}%</td><td>${h.convective_cloud_base?.[i]==null?"—":fmt(h.convective_cloud_base[i])+" m"}</td><td>${h.visibility?.[i]==null?"—":(h.visibility[i]/1000).toFixed(1)+" km"}</td><td>${fmt(h.cape?.[i])}</td></tr>`)}
   }
   $("routeRows").innerHTML=routeRows.join(""); renderAlerts();
-  $("routeSummary").textContent=`ECMWF sample: ${r.points.length} route locations queried. Table shows up to the next 3 forecast hours for each location. Selected heliport model comparison is shown above.`;
+  $("routeSummary").textContent=`ECMWF sample: ${r.points.length} route locations queried. Table shows the selected forecast window from the next available forecast hour for each location. Selected heliport model comparison is shown above.`;
   $("updatedAt").textContent="Retrieved "+new Date().toLocaleString("en-GB",{timeZone:"Asia/Makassar"})+" WITA";
   $("liveState").textContent="Forecast loaded";$("liveState").className="pill good";
  }catch(e){$("liveState").textContent="Data unavailable";$("liveState").className="pill bad";$("routeSummary").innerHTML=`<span class="error">${e.message}. Check internet connection or API availability, then refresh.</span>`;$("updatedAt").textContent="Last attempt "+new Date().toLocaleString("en-GB",{timeZone:"Asia/Makassar"})}
