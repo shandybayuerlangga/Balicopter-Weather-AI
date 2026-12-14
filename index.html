@@ -206,31 +206,72 @@ function qnhFromMetar(raw){
  const a=String(raw||"").match(/\bA(\d{4})\b/); if(a)return `${(Number(a[1])/100).toFixed(2)} inHg`;
  return "N/A — not present in METAR";
 }
+function decodeOfficial(raw,label){
+ const t=String(raw||"").trim(); if(!t||t==="N/A") return `${label}: Not available`;
+ const wind=t.match(/\b(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?KT\b/);
+ const vis=t.match(/\b(\d{4})\b/);
+ const clouds=[...t.matchAll(/\b(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?\b/g)].map(m=>`${m[1]} at ${Number(m[2])*100} ft${m[3]?" "+m[3]:""}`);
+ const q=t.match(/\bQ(\d{4})\b/);
+ const lines=[];
+ if(wind) lines.push(`Wind: ${wind[1]==="VRB"?"Variable":compass16(Number(wind[1]))} at ${wind[2]} knots${wind[3]?`, gusting ${wind[3]} knots`:""}.`);
+ if(vis) lines.push(`Visibility: ${vis[1]==="9999"?"10 km or more":Number(vis[1])>=1000?(Number(vis[1])/1000).toFixed(1)+" km":vis[1]+" m"}.`);
+ if(clouds.length) lines.push(`Cloud: ${clouds.join(", ")}.`);
+ if(q) lines.push(`QNH: ${q[1]} hPa.`);
+ return lines.length?lines.map(x=>"* "+x).join("\n"):`${label}: Report received; details could not be decoded.`;
+}
 function buildBriefing(){
- const now=new Date(), date=now.toLocaleDateString("en-GB",{timeZone:"Asia/Makassar",day:"2-digit",month:"2-digit",year:"2-digit"}), hours=now.toLocaleTimeString("en-GB",{timeZone:"Asia/Makassar",hour:"2-digit",minute:"2-digit"});
+ const now=new Date(), tz="Asia/Makassar";
+ const date=now.toLocaleDateString("en-GB",{timeZone:tz,weekday:"long",day:"2-digit",month:"long",year:"numeric"}).toUpperCase();
+ const hours=now.toLocaleTimeString("en-GB",{timeZone:tz,hour:"2-digit",minute:"2-digit"});
+ const hr=Number(now.toLocaleTimeString("en-GB",{timeZone:tz,hour:"2-digit",hourCycle:"h23"}));
+ const greeting=hr<11?"Good morning":hr<15?"Good afternoon":"Good evening";
  const metar=$("metarInput").value.trim()||"N/A", taf=$("taforInput").value.trim()||"N/A";
  const getData=k=>cache[[pts[k].lat,pts[k].lon,"ecmwf_ifs025"].join("|")]?.data;
- const allKeys=[...new Set(routes.flatMap(x=>x.points))].filter(k=>!['jag','nuanu'].includes(k));
- const block=k=>{const d=getData(k),i=forecastIndex(d);return `${pts[k].name}:\n${d?weatherDetailLine(k,d,i):"Data unavailable"}`};
+ const route=routes.find(x=>x.id===routeSel.value)||routes[0];
+ const routeKeys=[...new Set(route.points)].filter(k=>!['jag','nuanu'].includes(k));
+ const around=routeKeys.length?routeKeys.map(k=>{
+  const d=getData(k),i=forecastIndex(d);
+  if(!d)return `* ${pts[k].name}: Forecast data unavailable.`;
+  const h=d.hourly,wind=h.wind_speed_10m?.[i],dir=h.wind_direction_10m?.[i],gust=h.wind_gusts_10m?.[i],rain=h.precipitation_probability?.[i],wx=h.weather_code?.[i],cloud=h.cloud_cover?.[i];
+  return `* ${pts[k].name}: ${wxText(wx)}; wind ${compass16(dir)} ${dir==null?"":Math.round(dir)+"° "}${fmt(wind,1)} kt${gust==null?"":`, gusts ${fmt(gust,1)} kt`}; cloud ${cloudAmount(cloud)}; rain probability ${rain==null?"N/A":Math.round(rain)+"%"}.`;
+ }).join("\n"):"* No route-area locations selected.";
  const out=[
-  "WEATHER UPDATE",`Date : ${date} | ${hours} WITA`,
-  "","METAR WADD :",metar,
-  "","TAFOR WADD :",taf,
-  "","LATEST WEATHER UPDATE",
-  "JAG Heliport:",block("jag"),
-  "","Nuanu Heliport:",block("nuanu"),
-  "","Other Areas",...allKeys.map(k=>`${pts[k].name}:\n${getData(k)?weatherDetailLine(k,getData(k),forecastIndex(getData(k))):"Data unavailable"}`),
-  "","FORECAST",
+  `${greeting} ⛅`,
+  "",
+  `DAILY WEATHER REPORT – ${date}`,
+  "",
+  "SAID31 WADD METAR",
+  metar,
+  "",
+  "FTID31 WADD TAF",
+  taf,
+  "",
+  "WEATHER UPDATE",
+  "",
+  "1. Official Observation",
+  decodeOfficial(metar,"METAR WADD"),
+  "",
+  `2. Around Bali – Route Area Weather (${route.title})`,
+  around,
+  "",
+  "3. Local Forecast – Balicopter JAG / Nusa Dua",
   forecastBlock("jag",getData("jag")),
-  "",forecastBlock("nuanu",getData("nuanu")),
-  "","NOTE",
-  "Forecast data is model guidance from Open-Meteo ECMWF IFS. Visibility and cloud amount are model-derived where available; N/A means the parameter was not returned.",
-  "WADD METAR QNH is shown as the regional pressure reference when available; otherwise MSL pressure is labelled separately. WADD is not a direct observation at JAG or Nuanu.",
-  "Weather information supports coordination only. Operational decisions remain with the PIC."
+  "",
+  "4. Local Forecast – Balicopter Nuanu",
+  forecastBlock("nuanu",getData("nuanu")),
+  "",
+  "5. Official Forecast",
+  decodeOfficial(taf,"TAF WADD"),
+  "",
+  "NOTE",
+  "* Forecast values are model guidance and may differ from actual conditions. Visibility and cloud amount are model-derived where available; N/A means the parameter was not returned.",
+  "* WADD METAR/TAF represent Ngurah Rai Airport and are not direct observations at JAG, Nuanu, or route areas.",
+  "* This report supports operational awareness only. The PIC retains operational decision authority.",
+  "",
+  "Thank you. 🚁"
  ];
  $("briefingText").textContent=out.join("\n");
 }
-
 function cardHtml(p,data,modelName){
  const h=data?.hourly, i=forecastIndex(data), wind=val(data,"wind_speed_10m",i),dir=val(data,"wind_direction_10m",i),gust=val(data,"wind_gusts_10m",i),rain=val(data,"precipitation_probability",i),cloud=val(data,"cloud_cover",i);
  return `<h2>${p.name}</h2><div class="muted small">${p.lat.toFixed(5)}, ${p.lon.toFixed(5)} · ${modelName||"Forecast"}</div><div class="metricrow">
