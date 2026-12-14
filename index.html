@@ -47,11 +47,11 @@ label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}select,b
 </section>
 <h2 class="section">Model comparison · selected heliport</h2>
 <section class="card"><div class="muted small">Forecast models are compared at the first available forecast hour at or after the current WITA time. Missing values are shown as — and are not estimated.</div><div class="scroll"><table><thead><tr><th>Model</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Precip.</th><th>Cloud</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="modelRows"><tr><td colspan="8">Waiting for data…</td></tr></tbody></table></div></section>
-<h2 class="section">Route weather points · next forecast hours</h2>
-<section class="card"><div class="scroll"><table><thead><tr><th>Point</th><th>Local time</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Rain</th><th>Cloud</th><th>Convective cloud base</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="routeRows"><tr><td colspan="10">Waiting for data…</td></tr></tbody></table></div></section>
+<h2 class="section">All catalogue route areas · next forecast hours</h2>
+<section class="card"><div class="scroll"><table><thead><tr><th>Point</th><th>Local time</th><th>Wind</th><th>Direction</th><th>Gust</th><th>Rain</th><th>Cloud amount</th><th>Convective cloud base</th><th>Visibility</th><th>CAPE</th></tr></thead><tbody id="routeRows"><tr><td colspan="10">Waiting for data…</td></tr></tbody></table></div></section>
 <h2 class="section">Weather briefing · ready to copy</h2>
 <section class="card" id="briefingCard">
- <div class="muted small">Briefing WhatsApp untuk grup operasional. Forecast diisi dari model; observation, METAR, TAFOR dan QNH hanya diisi jika tersedia dari sumber resmi/observasi aktual.</div>
+ <div class="muted small">Briefing WhatsApp untuk grup operasional. Data terbaru per lokasi diambil otomatis dari forecast model. METAR, TAFOR dan QNH resmi dapat ditambahkan bila tersedia.</div>
  <div class="card" style="margin:10px 0;background:#0a2032">
   <b>Automatic source priority & fallback</b><p class="muted small">METAR/TAF: BMKG Aviation → BMKG WADD station page for cross-check → NOAA AWC reference link (manual check only; browser API CORS is blocked). QNH: METAR Qxxxx first → BMKG WADD observation pressure cross-check → if both unavailable, show Open-Meteo pressure_msl as MSL pressure estimate only, never relabelled QNH. Wind/gust/rain/cloud/CAPE: ECMWF → GFS/ICON where returned. Visibility/cloud base: model field if available; otherwise N/A. No source value is silently fabricated or treated as a direct JAG/Nuanu observation.</p><b>Official aviation weather sources</b>
   <p class="muted small">Prioritas: BMKG Aviation untuk WADD. Buka sumber, cari ICAO WADD, lalu salin laporan mentah ke kolom di bawah. NOAA Aviation Weather Center disediakan sebagai cross-check jika portal BMKG tidak menampilkan data. Dashboard tidak menganggap data WADD sebagai observasi langsung JAG/Nuanu.</p>
@@ -68,9 +68,6 @@ label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}select,b
   <div class="metric"><label for="metarInput">METAR WADD · BMKG Aviation (NOAA cross-check bila perlu)</label><textarea id="metarInput" rows="2" placeholder="Paste METAR WADD di sini; kosongkan jika belum tersedia" style="width:100%;background:#0a2032;color:var(--txt);border:1px solid #35556d;border-radius:8px;padding:9px;font:inherit"></textarea></div>
   <div class="metric"><label for="taforInput">TAF / TAFOR WADD · BMKG Aviation (NOAA cross-check bila perlu)</label><textarea id="taforInput" rows="2" placeholder="Paste TAF WADD di sini; kosongkan jika belum tersedia" style="width:100%;background:#0a2032;color:var(--txt);border:1px solid #35556d;border-radius:8px;padding:9px;font:inherit"></textarea></div>
   <div class="metric"><label for="qnhInput">QNH manual (hPa) · isi jika METAR tidak memuat grup Q</label><input id="qnhInput" type="number" min="800" max="1100" step="0.1" inputmode="decimal" placeholder="Contoh: 1013" style="width:100%;background:#0a2032;color:var(--txt);border:1px solid #35556d;border-radius:8px;padding:9px;font:inherit"><div class="muted small">Jika METAR berisi grup Qxxxx, nilai METAR akan diprioritaskan. Input manual dipakai bila grup Q tidak tersedia.</div></div>
-  <div class="metric"><label for="obsJag">Observation aktual · JAG Heliport</label><textarea id="obsJag" rows="2" placeholder="Present weather | Wind | QNH | Visibility | Cloud" style="width:100%;background:#0a2032;color:var(--txt);border:1px solid #35556d;border-radius:8px;padding:9px;font:inherit"></textarea></div>
-  <div class="metric"><label for="obsNuanu">Observation aktual · Nuanu Heliport</label><textarea id="obsNuanu" rows="2" placeholder="Present weather | Wind | QNH | Visibility | Cloud" style="width:100%;background:#0a2032;color:var(--txt);border:1px solid #35556d;border-radius:8px;padding:9px;font:inherit"></textarea></div>
-  <div class="metric"><label for="obsRoute">Observation aktual · daerah lain pada rute</label><textarea id="obsRoute" rows="3" placeholder="Masukkan observasi aktual area rute yang sudah dikonfirmasi, jika tersedia." style="width:100%;background:#0a2032;color:var(--txt);border:1px solid #35556d;border-radius:8px;padding:9px;font:inherit"></textarea></div>
  </div>
  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button id="copyBriefing" type="button">Copy weather briefing</button><span id="copyStatus" class="muted small" aria-live="polite"></span></div>
  <pre id="briefingText" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#081d2e;border:1px solid var(--line);border-radius:10px;padding:13px;margin-top:12px;font:13px/1.55 system-ui,-apple-system,sans-serif">Waiting for forecast data…</pre>
@@ -179,11 +176,11 @@ function qnhOrMsl(data){
  const manual=Number($("qnhInput")?.value);
  if($("qnhInput")?.value.trim() && Number.isFinite(manual)) return `QNH ${manual.toFixed(1)} hPa (manual entry; verify source/time)`;
  const h=data?.hourly,i=forecastIndex(data),p=h?.pressure_msl?.[i];
- return p==null?"QNH N/A · MSL pressure unavailable":`QNH N/A · MSL pressure estimate ${Math.round(p)} hPa (model; not QNH)`;
+ return p==null?"MSL pressure N/A":`MSL pressure ${Math.round(p)} hPa (model reference; official QNH unavailable)`;
 }
 function forecastLine(key,data){const h=data?.hourly,i=forecastIndex(data);if(!h?.time?.[i])return `${pts[key].name}: Forecast unavailable`;
  const w=h.wind_speed_10m?.[i],d=h.wind_direction_10m?.[i],g=h.wind_gusts_10m?.[i],vis=h.visibility?.[i],cl=h.cloud_cover?.[i],wx=h.weather_code?.[i],cb=h.convective_cloud_base?.[i];
- return `${pts[key].name}: ${wxText(wx)} | Wind ${compass16(d)} ${d==null?"":Math.round(d)+"°"} / ${fmt(w,1)} kt${g==null?"":" | Gust "+fmt(g,1)+" kt"} | Pressure ${qnhOrMsl(data)} | Visibility ${vis==null?"N/A":Math.round(vis)+" m"} | Cloud ${cloudAmount(cl)}${cl==null?"":" (model estimate)"}${cb==null?"":" | Convective cloud base "+Math.round(cb)+" m"} | Valid ${localTime(h.time[i])} WITA`;
+ return `${pts[key].name}: ${wxText(wx)} | Wind ${compass16(d)} ${d==null?"":Math.round(d)+"°"} / ${fmt(w,1)} kt${g==null?"":" | Gust "+fmt(g,1)+" kt"} | ${qnhOrMsl(data)} | Visibility ${vis==null?"N/A":Math.round(vis)+" m"} | Cloud ${cloudAmount(cl)}${cl==null?"":" (model estimate)"}${cb==null?"":" | Convective cloud base "+Math.round(cb)+" m"} | Valid ${localTime(h.time[i])} WITA`;
 }
 function qnhFromMetar(raw){
  const m=String(raw||"").match(/\bQ(\d{4})\b/); if(m)return `${m[1]} hPa`;
@@ -191,21 +188,20 @@ function qnhFromMetar(raw){
  return "N/A — not present in METAR";
 }
 function buildBriefing(){
- const r=routes.find(x=>x.id===routeSel.value), now=new Date(), date=now.toLocaleDateString("en-GB",{timeZone:"Asia/Makassar",day:"2-digit",month:"2-digit",year:"2-digit"}), hours=now.toLocaleTimeString("en-GB",{timeZone:"Asia/Makassar",hour:"2-digit",minute:"2-digit"});
- const metar=$("metarInput").value.trim()||"N/A — not available from entered official report";
- const taf=$("taforInput").value.trim()||"N/A — not available from entered official report";
- const qnhOfficial=qnhFromMetar($("metarInput").value);
- const qnhManual=$("qnhInput").value.trim();
- const jagData=cache[[pts.jag.lat,pts.jag.lon,"ecmwf_ifs025"].join("|")]?.data;
- const jagI=forecastIndex(jagData); const msl=jagData?.hourly?.pressure_msl?.[jagI];
- const qnh=qnhOfficial.startsWith("N/A")?(qnhManual?`${Number(qnhManual).toFixed(1)} hPa (manual entry; source/time must be verified)`:msl==null?"N/A — no official QNH; MSL pressure model unavailable":`N/A — no official QNH; model MSL pressure ${Math.round(msl)} hPa (NOT QNH)`):`${qnhOfficial} (METAR WADD)`;
- const obsJag=$("obsJag").value.trim()||"N/A — no verified local observation entered";
- const obsNuanu=$("obsNuanu").value.trim()||"N/A — no verified local observation entered";
- const obsRoute=$("obsRoute").value.trim()||"N/A — no verified local observation entered";
- const routeKeys=r?.points||[];const areas=routeKeys.filter(k=>!['jag','nuanu'].includes(k));
- const f=(key)=>{const data=cache[[pts[key].lat,pts[key].lon,'ecmwf_ifs025'].join('|')]?.data;return forecastLine(key,data)};
- const out=["WEATHER UPDATE",`Date : ${date} | ${hours} WITA`,"","METAR WADD (BMKG Aviation) :",metar,"","TAFOR / TAF WADD (BMKG Aviation) :",taf,"","OBSERVATION (ACTUAL)","QNH (METAR preferred; manual fallback):",qnh,"JAG Heliport:",obsJag,"Nuanu Heliport:",obsNuanu,"Daerah-daerah lain pada rute:",obsRoute,"","FORECAST (MODEL GUIDANCE)",`Selected route : ${r?.title||"N/A"}`,"Model : ECMWF IFS · Open-Meteo Forecast API (cross-check models available in dashboard)","JAG Heliport:",f('jag'),"Nuanu Heliport:",f('nuanu'),"Daerah-daerah lain pada rute:",...(areas.length?areas.map(f):["No additional route points"]),"","NOTE","METAR/TAFOR WADD bersumber dari laporan BMKG Aviation yang ditempel ke dashboard; NOAA Aviation Weather Center dapat digunakan sebagai cross-check. WADD adalah stasiun bandara Ngurah Rai, bukan pengamatan langsung JAG/Nuanu. QNH diprioritaskan dari grup Q pada METAR resmi; jika tidak tersedia, nilai pada kolom QNH manual digunakan dan harus disertai verifikasi sumber/waktu. Tekanan MSL model ditampilkan terpisah sebagai estimasi dan tidak disebut QNH. Forecast berasal dari model Open-Meteo dan bukan observasi aktual. Present weather, wind, visibility dan cloud pada forecast merupakan estimasi model.","Sales dapat menggunakan informasi ini sebagai bahan koordinasi untuk meninjau timing dan urutan schedule, terutama bila terdapat indikasi rain, thunderstorm, gust, visibility rendah atau cloud signifikan pada area rute. Konfirmasi kondisi aktual dan perubahan schedule tetap melalui koordinasi operasional serta assessment PIC.","Dashboard ini tidak memberikan keputusan GO / NO-GO; keputusan operasional berada pada PIC."];
- $('briefingText').textContent=out.join('\n');
+ const now=new Date(), date=now.toLocaleDateString("en-GB",{timeZone:"Asia/Makassar",day:"2-digit",month:"2-digit",year:"2-digit"}), hours=now.toLocaleTimeString("en-GB",{timeZone:"Asia/Makassar",hour:"2-digit",minute:"2-digit"});
+ const metar=$("metarInput").value.trim()||"N/A", taf=$("taforInput").value.trim()||"N/A";
+ const qnh=qnhFromMetar(metar), manual=$("qnhInput").value.trim();
+ const qnhText=!qnh.startsWith("N/A")?`QNH ${qnh}`:manual?`QNH ${Number(manual).toFixed(1)} hPa · manual`:(()=>{const d=cache[[pts.jag.lat,pts.jag.lon,"ecmwf_ifs025"].join("|")]?.data,i=forecastIndex(d),v=d?.hourly?.pressure_msl?.[i];return v==null?"MSL pressure N/A":`MSL pressure ${Math.round(v)} hPa`;})();
+ const allKeys=[...new Set(routes.flatMap(x=>x.points))];
+ const line=k=>{const d=cache[[pts[k].lat,pts[k].lon,"ecmwf_ifs025"].join("|")]?.data;return d?forecastLine(k,d):`${pts[k].name}: Data unavailable`};
+ const out=["WEATHER UPDATE",`Date : ${date} | ${hours} WITA`,"","METAR WADD :",metar,"","TAFOR WADD :",taf,"","LATEST WEATHER UPDATE",`Source : Open-Meteo ECMWF IFS · Retrieved ${hours} WITA`,"JAG Heliport:",line("jag"),"Nuanu Heliport:",line("nuanu"),"","AREAS COVERED BY BALICOPTER TOUR ROUTES",...allKeys.filter(k=>!['jag','nuanu'].includes(k)).map(line),"","PRESSURE REFERENCE",qnhText];
+ const notes=[];if(metar==="N/A"||taf==="N/A")notes.push("METAR/TAFOR WADD belum dimasukkan; lengkapi dari BMKG Aviation bila tersedia.");
+ if(!qnh.startsWith("N/A")){}else if(!manual)notes.push("QNH resmi tidak tersedia; tekanan MSL model ditampilkan sebagai referensi tekanan, bukan QNH terukur.");
+ notes.push("Data JAG, Nuanu dan area rute merupakan forecast model pada titik representatif, bukan observasi langsung atau jalur penerbangan yang disetujui.");
+ if(notes.length)out.push("","NOTE",...notes);
+ out.push("","SCHEDULE NOTE","Sales dapat menggunakan update ini untuk koordinasi timing dan urutan schedule apabila hujan, thunderstorm, gust, visibility atau cloud signifikan diprakirakan pada area destinasi. Konfirmasi perubahan schedule melalui Operations dan PIC.");
+ out.push("","Operational decisions remain with PIC.");
+ $("briefingText").textContent=out.join("\n");
 }
 
 function cardHtml(p,data,modelName){
@@ -234,16 +230,17 @@ async function load(){
    `<tr><td>${x.m.name}</td><td>${fmt(val(x.data,"wind_speed_10m",forecastIndex(x.data)),1)} kt</td><td>${direction(val(x.data,"wind_direction_10m",forecastIndex(x.data)))} ${fmt(val(x.data,"wind_direction_10m",forecastIndex(x.data)))}°</td><td>${fmt(val(x.data,"wind_gusts_10m",forecastIndex(x.data)),1)} kt</td><td>${fmt(val(x.data,"precipitation_probability",forecastIndex(x.data)))}%</td><td>${fmt(val(x.data,"cloud_cover",forecastIndex(x.data)))}%</td><td>${val(x.data,"visibility",forecastIndex(x.data))==null?"—":(val(x.data,"visibility",forecastIndex(x.data))/1000).toFixed(1)+" km"}</td><td>${fmt(val(x.data,"cape",forecastIndex(x.data)))}</td></tr>`).join("");
   const primary=comp.find(x=>x.m.id==="ecmwf_ifs025"&&!x.error)?.data || comp.find(x=>!x.error)?.data;
   if(!primary)throw Error("No forecast model returned data for selected heliport.");
-  const routeData=await Promise.all(r.points.map(async k=>{try{return {k,data:k===base?primary:await fetchPoint(pts[k],"ecmwf_ifs025")}}catch(e){return {k,error:e.message}}}));
+  const allKeys=[...new Set(routes.flatMap(x=>x.points))];
+  const routeData=await Promise.all(allKeys.map(async k=>{try{return {k,data:k===base?primary:await fetchPoint(pts[k],"ecmwf_ifs025")}}catch(e){return {k,error:e.message}}}));
   const now=new Date();
   const routeRows=[]; latestAlertSamples=routeData.filter(x=>x.data).map(x=>({name:pts[x.k].name,data:x.data}));
   for(const item of routeData){
    if(item.error){routeRows.push(`<tr><td>${pts[item.k].name}</td><td colspan="8" class="error">${item.error}</td></tr>`);continue}
    const h=item.data.hourly, found=h.time.findIndex(t=>forecastEpoch(t)>=Date.now()), idx=found>=0?found:h.time.length;
-   for(let n=0;n<Math.min(horizon,48);n++){let i=idx+n;if(!h.time[i])continue;routeRows.push(`<tr><td>${pts[item.k].name}</td><td>${localTime(h.time[i])}</td><td>${fmt(h.wind_speed_10m?.[i],1)} kt</td><td>${direction(h.wind_direction_10m?.[i])} ${fmt(h.wind_direction_10m?.[i])}°</td><td>${fmt(h.wind_gusts_10m?.[i],1)} kt</td><td>${fmt(h.precipitation_probability?.[i])}%</td><td>${fmt(h.cloud_cover?.[i])}%</td><td>${h.convective_cloud_base?.[i]==null?"—":fmt(h.convective_cloud_base[i])+" m"}</td><td>${h.visibility?.[i]==null?"—":(h.visibility[i]/1000).toFixed(1)+" km"}</td><td>${fmt(h.cape?.[i])}</td></tr>`)}
+   for(let n=0;n<Math.min(horizon,48);n++){let i=idx+n;if(!h.time[i])continue;routeRows.push(`<tr><td>${pts[item.k].name}</td><td>${localTime(h.time[i])}</td><td>${fmt(h.wind_speed_10m?.[i],1)} kt</td><td>${direction(h.wind_direction_10m?.[i])} ${fmt(h.wind_direction_10m?.[i])}°</td><td>${fmt(h.wind_gusts_10m?.[i],1)} kt</td><td>${fmt(h.precipitation_probability?.[i])}%</td><td>${cloudAmount(h.cloud_cover?.[i])}</td><td>${h.convective_cloud_base?.[i]==null?"—":fmt(h.convective_cloud_base[i])+" m"}</td><td>${h.visibility?.[i]==null?"—":(h.visibility[i]/1000).toFixed(1)+" km"}</td><td>${fmt(h.cape?.[i])}</td></tr>`)}
   }
   $("routeRows").innerHTML=routeRows.join(""); renderAlerts();
-  $("routeSummary").textContent=`ECMWF sample: ${r.points.length} route locations queried. Table shows the selected forecast window from the next available forecast hour for each location. Selected heliport model comparison is shown above.`;
+  $("routeSummary").textContent=`ECMWF sample: ${routeData.filter(x=>x.data).length} unique locations across all catalogue routes queried. Table shows the selected forecast window from the next available forecast hour for each location. Selected heliport model comparison is shown above.`;
   const selectedIdx=forecastIndex(primary);
   $("updatedAt").textContent="Retrieved "+new Date().toLocaleString("en-GB",{timeZone:"Asia/Makassar"})+" WITA · Selected forecast valid "+localTime(primary.hourly?.time?.[selectedIdx])+" WITA";
   buildBriefing();$("liveState").textContent="Forecast loaded";$("liveState").className="pill good";
@@ -252,7 +249,7 @@ async function load(){
 }
 $("refresh").addEventListener("click",load);
 $("copyBriefing").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("briefingText").textContent);$("copyStatus").textContent="Briefing copied."}catch(e){$("copyStatus").textContent="Copy tidak tersedia di browser ini; tekan lama teks briefing untuk menyalin."}});
-["metarInput","taforInput","qnhInput","obsJag","obsNuanu","obsRoute"].forEach(id=>$(id).addEventListener("input",buildBriefing));
+["metarInput","taforInput","qnhInput"].forEach(id=>$(id).addEventListener("input",buildBriefing));
 $("saveThresholds").addEventListener("click",()=>{renderAlerts();$("thresholdStatus").textContent=Object.keys(activeThresholds()).length+" alert threshold(s) active for this browser session."});
 routeSel.addEventListener("change",()=>{const r=routes.find(x=>x.id===routeSel.value);$("base").value=r.base;load()});
 $("base").addEventListener("change",load);$("horizon").addEventListener("change",load);
